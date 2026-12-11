@@ -2,9 +2,10 @@
 <html>
 <head>
     <meta charset="utf-8"/>
-    <title>DB Console</title>
+    <title>{{if .Title}}{{.Title}}{{else}}DB Console{{end}}</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="icon" href="{{.Prefix}}favicon.png" type="image/png"/>
+    <script src="{{.Prefix}}theme.js"></script>
     <link rel="stylesheet" type="text/css" href="{{.Prefix}}bootstrap.css"/>
     <link rel="stylesheet" href="{{.Prefix}}pure.css">
     <link rel="stylesheet" href="{{.Prefix}}style.css">
@@ -15,6 +16,7 @@
     {{.PlotHead}}
     <script src="{{.Prefix}}uFuzzy.iife.js"></script>
     <script src="{{.Prefix}}completer.js"></script>
+    <script src="{{.Prefix}}fancytable.js"></script>
     <script src="{{.Prefix}}script.js"></script>
     <script src="{{.Prefix}}script_extra.js"></script>
     {{if not .AI}}<style>.ai { display: none }</style>{{end}}
@@ -25,7 +27,8 @@
 </head>
 <body>
 <div id="header">
-    <h1>DB Console</h1>
+    <h1>{{if .Title}}{{.Title}}{{else}}DB Console{{end}}</h1>
+    {{range .Links}}<a class="btn btn-info" href="{{.URL}}">{{.Title}}</a>{{end}}
     <div id="columns-directory"></div>
     <div id="refresh-schema" class="btn btn-info" onclick="return refreshSchema();">Refresh Schema</div>
     <div class="ai btn btn-info" onclick="return toggleAskAI();">Ask AI 🤖</div>
@@ -49,6 +52,7 @@
 <div style="margin: 2em">
     <hr/>
     <div id="download-report" class="btn btn-info" style="display: none" onclick="downloadHTMLReport()">Download results as HTML report</div>
+    {{if .CanSaveReport}}<div id="save-report" class="btn btn-info" style="display: none" onclick="saveReport()">Save as report</div>{{end}}
     <a id="link-form" style="display: none" href="#">Link to this form</a>
     <div id="query-results" style="margin-top: 2em"></div>
 </div>

@@ -96,3 +96,62 @@
 .ace_editor.ace_autocomplete {
     width: 1000px !important;
 }
+
+/* Dark theme, follows the system setting. Overrides Bootstrap 3 and Pure, which are light only. */
+:root {
+    color-scheme: light;
+}
+
+:root[data-theme=dark] {
+    color-scheme: dark;
+}
+
+:root[data-theme=dark],
+:root[data-theme=dark] body {
+        background: #14171a;
+        color: #e4e7ea;
+    }
+:root[data-theme=dark] a { color: #7aa2ff; }
+:root[data-theme=dark] a:hover,
+:root[data-theme=dark] a:focus { color: #a9c1ff; }
+:root[data-theme=dark] .text-muted { color: #8f99a3; }
+:root[data-theme=dark] input,
+:root[data-theme=dark] select,
+:root[data-theme=dark] textarea,
+:root[data-theme=dark] .form-control {
+        background: #14171a;
+        color: #e4e7ea;
+        border: 1px solid #2b3138;
+    }
+:root[data-theme=dark] .btn-default,
+:root[data-theme=dark] .btn-info,
+:root[data-theme=dark] .btn-primary {
+        background: #1d2227;
+        color: #e4e7ea;
+        border-color: #2b3138;
+    }
+:root[data-theme=dark] .btn-primary { background: #2458d3; border-color: #2458d3; color: #fff; }
+:root[data-theme=dark] .btn-info:hover,
+:root[data-theme=dark] .btn-default:hover { background: #2b3138; color: #fff; }
+:root[data-theme=dark] .pure-table,
+:root[data-theme=dark] .pure-table td,
+:root[data-theme=dark] .pure-table th,
+:root[data-theme=dark] table {
+        border-color: #2b3138;
+        color: #e4e7ea;
+    }
+:root[data-theme=dark] .pure-table thead { background: #1d2227; color: #e4e7ea; }
+:root[data-theme=dark] .pure-table td { background: transparent; border-bottom-color: #2b3138; border-left-color: #2b3138; }
+:root[data-theme=dark] .pure-table-odd td,
+:root[data-theme=dark] .pure-table-striped tr:nth-child(2n-1) td { background: #1a1e22; }
+:root[data-theme=dark] .alert { background: #2a2417; border-color: #5a4a1f; color: #f0d98c; }
+:root[data-theme=dark] #editor { border-color: #2b3138; }
+:root[data-theme=dark] .overlay {
+        background: #1d2227;
+        border-color: #2b3138;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, .6);
+    }
+:root[data-theme=dark] .spinner:after { border-color: #444; border-top-color: #7aa2ff; }
+:root[data-theme=dark] pre { background: #1d2227; color: #e4e7ea; border-color: #2b3138; }
+:root[data-theme=dark] code { background: #1d2227; color: #ff8a80; }
+:root[data-theme=dark] hr { border-top-color: #2b3138; }

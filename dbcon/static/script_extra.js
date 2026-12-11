@@ -66,10 +66,12 @@ function downloadHTMLReport() {
     var rtemp = results
 
     var js = ""
+    js += get(scriptSrcEndingWith("theme.js")) + "\n"
     js += get("jquery-3.7.1.min.js") + "\n"
     js += get(scriptSrcEndingWith("uPlot.iife.min.js")) + "\n"
     js += get("uFuzzy.iife.js") + "\n"
     js += get(scriptSrcEndingWith("plot.js")) + "\n"
+    js += get(scriptSrcEndingWith("fancytable.js")) + "\n"
     js += get("script.js") + "\n"
 
     results = rtemp
@@ -177,7 +179,12 @@ function patchAce(editor) {
 
 function initEditor() {
     editor = ace.edit('editor')
-    editor.setTheme()
+    // Follows the theme of theme.js, the CSS side is in style.css.
+    var applyTheme = function () {
+        editor.setTheme(document.documentElement.dataset.theme === 'dark' ? 'ace/theme/twilight' : '')
+    }
+    applyTheme()
+    window.addEventListener('themechange', applyTheme)
     editor.setOptions({
         enableBasicAutocompletion: true,
         enableLiveAutocompletion: true
@@ -211,6 +218,7 @@ function initEditor() {
 function runQuery() {
     $("#link-form").hide()
     $("#download-report").hide()
+    $("#save-report").hide()
     $('#query-status').addClass("spinner").html("<span style='font-size: 15px'>loading...</span>").show()
 
     $.ajax({
@@ -223,6 +231,7 @@ function runQuery() {
 
             $("#link-form").attr("href", "?form=" + encodeURIComponent(response.form)).show()
             $("#download-report").show()
+            $("#save-report").show()
 
             renderResults()
         },
@@ -238,6 +247,31 @@ function runQuery() {
     })
 
     return false
+}
+
+/** Builds a report of the current script on the server and saves it where the host application decides. */
+function saveReport() {
+    var def = "report-" + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "")
+    var name = prompt("Report name (letters, digits, dot, dash, underscore):", def)
+    if (!name) {
+        return
+    }
+
+    $('#query-status').addClass("spinner").html("<span style='font-size: 15px'>saving report...</span>").show()
+
+    $.ajax({
+        type: 'POST',
+        url: 'save-report',
+        contentType: 'application/json',
+        data: JSON.stringify({name: name, title: name, statement: editor.getValue()}),
+        success: function (response) {
+            $('#query-status').removeClass("spinner").empty().append("Report saved: ")
+                .append($('<a>').attr('href', response.link).text(name)).show()
+        },
+        error: function (x) {
+            $('#query-status').removeClass("spinner").text(x.responseText || x.statusText).show()
+        }
+    })
 }
 
 var askInstance = null

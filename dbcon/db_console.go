@@ -30,8 +30,39 @@ type Options struct {
 	// TableNames limits the tables to use in completions, all tables are used if empty.
 	TableNames []string
 
+	// MaxCells limits the size of a statement result kept in memory and shown in the console or a report, as
+	// the number of columns multiplied by the number of rows. The result is cut at the limit and marked
+	// with Result.Truncated. Zero means no limit. Streaming `-- csv:export=` statements are not limited.
+	MaxCells int
+
+	// WorkDir is where `-- csv:export=` writes and `-- csv:import=` reads, paths can not escape it. It defaults to the
+	// process working directory, host applications should set a dedicated directory that exists.
+	WorkDir string
+
+	// CheckPath, if set, validates the relative path of a `-- csv:export=` or `-- csv:import=` directive before it is
+	// resolved against WorkDir, so host applications can restrict names, for example to plain *.csv files.
+	CheckPath func(rel string) error
+
+	// Title replaces "DB Console" in the page title and header, useful when the console is embedded.
+	Title string
+
+	// SaveReport enables the "Save as report" button. The console sends the current script, dbcon builds the report
+	// on the server (see BuildReport) and passes it here with the name chosen by the user. The returned link is
+	// shown to the user, it may be relative to the console page. Request context is passed through, so the host
+	// application can identify the user.
+	SaveReport func(ctx context.Context, name string, html []byte) (link string, err error)
+
+	// Links are shown in the console header, e.g. to go back to the page of the host application.
+	Links []Link
+
 	// valueProcessor is map of function name to processor function.
 	valueProcessor map[string]func(any) any
+}
+
+// Link is a navigation link in the console header.
+type Link struct {
+	Title string
+	URL   string
 }
 
 // AddValueProcessor adds a function to postprocess result column value.
@@ -87,6 +118,8 @@ func (v DBInstance) loadCompletions(options ...func(o *Options)) (cmp []SQLCompl
 		return PostgresCompletions(v.Instance, options...)
 	case sqluct.DialectMySQL:
 		return MySQLCompletions(v.Instance, options...)
+	case DialectDuckDB:
+		return DuckDBCompletions(v.Instance, options...)
 	}
 
 	return nil, ""
@@ -204,6 +237,9 @@ func DBConsole(deps Deps, prefix string, options ...func(*Options)) usecase.Inte
 			"Statement":       qr.Statement,
 			"AutoRun":         in.Form != "",
 			"AI":              deps.Prompter() != nil,
+			"CanSaveReport":   o.SaveReport != nil,
+			"Title":           o.Title,
+			"Links":           o.Links,
 		})
 	})
 

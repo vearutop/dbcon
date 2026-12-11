@@ -8,6 +8,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
+	"math/big"
 	"os"
 	"regexp"
 	"strconv"
@@ -79,6 +80,9 @@ type Result struct {
 	Error     string          `json:"error,omitempty"`
 	Instance  string          `json:"instance"`
 	Histogram *Histogram      `json:"histogram,omitempty"`
+
+	// Truncated is a message that explains why the result is incomplete, see Options.MaxCells.
+	Truncated string `json:"truncated,omitempty"`
 }
 
 // Response is an envelope for Result items and extra shared information.
@@ -144,7 +148,7 @@ func queryScript(ctx context.Context, deps Deps, script string, o Options) (resu
 			continue
 		}
 
-		if result, ok := tryCSVImport(ctx, inst.Instance, inst.Dialect, inst.Name, statement); ok {
+		if result, ok := tryCSVImport(ctx, inst.Instance, inst.Dialect, inst.Name, statement, o); ok {
 			results = append(results, result)
 
 			continue
@@ -210,7 +214,7 @@ func makeResult(ctx context.Context, db *sql.DB, instance, statement string, o O
 		histogram.collect(rows, cols, colProcessor, &result)
 
 		if file, ok := parseCSVExport(statement); ok && result.Error == "" && rows.Err() == nil {
-			if err := exportHistogram(&result, file); err != nil {
+			if err := exportHistogram(&result, file, o); err != nil {
 				result.Error = err.Error()
 			}
 		}
@@ -226,7 +230,7 @@ func makeResult(ctx context.Context, db *sql.DB, instance, statement string, o O
 	var csvW *csv.Writer
 
 	if exporting {
-		path, err := resolveWorkPath(exportFile)
+		path, err := o.workPath(exportFile)
 		if err != nil {
 			result.Error = err.Error()
 
@@ -255,9 +259,23 @@ func makeResult(ctx context.Context, db *sql.DB, instance, statement string, o O
 		result.Columns = cols
 	}
 
+	colTypes := dbTypeNames(rows, len(cols))
 	rowCount := 0
 
+	// Streaming to CSV is not limited, only results kept in memory (and sent to the browser) are.
+	maxRows := 0
+	if o.MaxCells > 0 && !exporting {
+		maxRows = max(o.MaxCells/max(len(cols), 1), 1)
+	}
+
 	for rows.Next() {
+		if maxRows > 0 && len(result.Values) >= maxRows {
+			result.Truncated = fmt.Sprintf("Result is truncated to %d rows: the limit is %d cells (columns × rows), "+
+				"narrow the query or add LIMIT.", len(result.Values), o.MaxCells)
+
+			break
+		}
+
 		values, err := scanProcessedRow(rows, cols, colProcessor)
 		if err != nil {
 			result.Error = "scan rows: " + err.Error()
@@ -266,13 +284,7 @@ func makeResult(ctx context.Context, db *sql.DB, instance, statement string, o O
 		}
 
 		for i, v := range values {
-			if iv, ok := v.(int64); ok {
-				values[i] = strconv.Itoa(int(iv))
-			}
-
-			if bv, ok := v.([]byte); ok {
-				values[i] = string(bv)
-			}
+			values[i] = displayValue(v, colTypes[i])
 		}
 
 		rowCount++
@@ -317,6 +329,53 @@ func makeResult(ctx context.Context, db *sql.DB, instance, statement string, o O
 	}
 
 	return result
+}
+
+// dbTypeNames returns database type names of columns, empty names if the driver does not provide them.
+func dbTypeNames(rows *sql.Rows, n int) []string {
+	names := make([]string, n)
+
+	types, err := rows.ColumnTypes()
+	if err != nil {
+		return names
+	}
+
+	for i, t := range types {
+		if i < n {
+			names[i] = t.DatabaseTypeName()
+		}
+	}
+
+	return names
+}
+
+// displayValue prepares a driver value for JSON and the browser.
+//
+// JS numbers are float64, so 64 bit integers and bigger go as strings to keep every digit.
+// Values with a text form of their own (decimals) go as that text, instead of a struct.
+func displayValue(v any, dbType string) any {
+	switch x := v.(type) {
+	case int64:
+		return strconv.FormatInt(x, 10)
+	case uint64:
+		if x > 1<<53 {
+			return strconv.FormatUint(x, 10)
+		}
+	case *big.Int:
+		return x.String()
+	case []byte:
+		if len(x) == 16 && dbType == "UUID" {
+			return fmt.Sprintf("%x-%x-%x-%x-%x", x[:4], x[4:6], x[6:8], x[8:10], x[10:])
+		}
+
+		return string(x)
+	case json.Marshaler:
+		return v // Times and the likes encode themselves.
+	case fmt.Stringer:
+		return x.String()
+	}
+
+	return v
 }
 
 func scanProcessedRow(rows *sql.Rows, cols []string, processors map[int][]func(any) any) ([]any, error) {

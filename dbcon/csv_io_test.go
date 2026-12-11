@@ -43,14 +43,14 @@ func TestResolveWorkPath(t *testing.T) {
 	wd, err := os.Getwd()
 	require.NoError(t, err)
 
-	abs, err := resolveWorkPath("data.csv")
+	abs, err := resolveWorkPath("", "data.csv")
 	require.NoError(t, err)
 	assert.Equal(t, wd+"/data.csv", abs)
 
-	_, err = resolveWorkPath("/etc/passwd")
+	_, err = resolveWorkPath("", "/etc/passwd")
 	assert.Error(t, err)
 
-	_, err = resolveWorkPath("../secret.csv")
+	_, err = resolveWorkPath("", "../secret.csv")
 	assert.Error(t, err)
 }
 
@@ -82,19 +82,19 @@ func TestTryCSVImport(t *testing.T) {
 
 	pattern := "csvtest-*.csv"
 
-	res, ok := tryCSVImport(ctx, db, sqluct.DialectSQLite3, "test", "-- csv:import="+pattern+" into=t")
+	res, ok := tryCSVImport(ctx, db, sqluct.DialectSQLite3, "test", "-- csv:import="+pattern+" into=t", Options{})
 	require.True(t, ok)
 	require.Empty(t, res.Error)
 	assert.Equal(t, [][]any{{"imported 4 rows from 2 files into t"}}, res.Values)
 	assert.Equal(t, 4, countRows(ctx, t, db))
 
 	// Re-running the same import is a no-op by default.
-	res, ok = tryCSVImport(ctx, db, sqluct.DialectSQLite3, "test", "-- csv:import="+pattern+" into=t")
+	res, ok = tryCSVImport(ctx, db, sqluct.DialectSQLite3, "test", "-- csv:import="+pattern+" into=t", Options{})
 	require.True(t, ok)
 	assert.Contains(t, res.Values[0][0], "skipped")
 
 	// append=true inserts into the already existing table instead of skipping.
-	res, ok = tryCSVImport(ctx, db, sqluct.DialectSQLite3, "test", "-- csv:import="+f1.Name()+" into=t append=true")
+	res, ok = tryCSVImport(ctx, db, sqluct.DialectSQLite3, "test", "-- csv:import="+f1.Name()+" into=t append=true", Options{})
 	require.True(t, ok)
 	require.Empty(t, res.Error)
 	assert.Equal(t, 6, countRows(ctx, t, db))
