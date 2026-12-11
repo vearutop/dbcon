@@ -167,6 +167,12 @@ First column is used for the numeric value of pie slice, second is a label.
 
 Pie total is calculated as sum of all values, for cases of partial pie you can provide the total with `-- plot:pie.total=123`.
 
+## SQLite ATTACH
+
+SQL statements can not `ATTACH` other database files (or `VACUUM INTO` files) on SQLite instances, so only the databases
+given on the command line are reachable. Applications embedding dbcon can
+open their databases with the `sqliteguard.Driver` driver (`github.com/vearutop/dbcon/sqliteguard`) to get the same behavior.
+
 ## DuckDB
 
 `.duckdb` files are opened with the `duckdb` CLI from `PATH`. Each statement runs in a separate process: no session

@@ -38,6 +38,7 @@ import (
 	"github.com/swaggest/usecase"
 	"github.com/vearutop/dbcon/dbcon"
 	"github.com/vearutop/dbcon/internal/graceful"
+	"github.com/vearutop/dbcon/sqliteguard"
 	"github.com/vearutop/flatjsonl/flatjsonl"
 	"gopkg.in/yaml.v3"
 	_ "modernc.org/sqlite" // DB driver.
@@ -149,6 +150,8 @@ type Options struct {
 
 // Run serves the console for the given databases, it blocks until the console is exited or ctx is done.
 func Run(ctx context.Context, o Options) error { //nolint:funlen,cyclop,maintidx
+	sqliteDriver := sqliteguard.Driver
+
 	var (
 		prefix      = o.Prefix
 		listen      = o.Listen
@@ -186,7 +189,7 @@ func Run(ctx context.Context, o Options) error { //nolint:funlen,cyclop,maintidx
 		tempName     string
 		tempCSVs     []string
 		tempDialect  = sqluct.DialectSQLite3
-		tempDriver   = "sqlite"
+		tempDriver   = sqliteDriver
 		tempExt      = ".sqlite"
 	)
 
@@ -331,7 +334,7 @@ func Run(ctx context.Context, o Options) error { //nolint:funlen,cyclop,maintidx
 		switch u.Scheme {
 		case "":
 		case "sqlite":
-			db, err := sql.Open("sqlite", dsn)
+			db, err := sql.Open(sqliteDriver, dsn)
 			if err != nil {
 				return fmt.Errorf("failed to open db: %w", err)
 			}
