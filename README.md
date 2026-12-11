@@ -7,7 +7,7 @@
 ![Code lines](https://sloc.xyz/github/vearutop/dbcon/?category=code)
 ![Comments](https://sloc.xyz/github/vearutop/dbcon/?category=comments)
 
-Web-based SQL console to SQLite, MySQL and Postgres.
+Web-based SQL console to SQLite, MySQL, Postgres and DuckDB.
 
 ## Install
 
@@ -60,6 +60,7 @@ dbcon [OPTIONS] DB...
                 mysql://user:password@localhost/dbname
                 sqlite:///my.db
                 my.sqlite
+                my.duckdb
                 my2.csv
                 my3.jsonl
                 my4.log
@@ -86,7 +87,7 @@ With several databases (`dbcon a.sqlite b.sqlite`), statements run on the first 
 `-- instance:b.sqlite` comment (available in completions) switches the instance for its statement and all following
 ones, until the next `-- instance:` comment.
 
-The editor completes SQL in context (SQLite, Postgres, MySQL): tables after `FROM`/`JOIN`, columns of the tables
+The editor completes SQL in context (SQLite, Postgres, MySQL, DuckDB): tables after `FROM`/`JOIN`, columns of the tables
 in scope (aliases, CTEs and derived tables included) elsewhere, columns of an alias after `alias.`, qualified names
 where a column is ambiguous, and `-- ` directives in comments. Matching is fuzzy, so a fragment of a long name
 (`click.Track`, `ctr`) finds `.context.click.CallbackData.Tracker`.
@@ -165,6 +166,24 @@ If a statement has `-- plot:pie` in comment, result is rendered as a pie chart.
 First column is used for the numeric value of pie slice, second is a label.
 
 Pie total is calculated as sum of all values, for cases of partial pie you can provide the total with `-- plot:pie.total=123`.
+
+## DuckDB
+
+`.duckdb` files are opened with the `duckdb` CLI from `PATH`. Each statement runs in a separate process: no session
+state (`ATTACH`, temporary tables, transactions), nested values (lists, structs) are shown as text and queries with no
+rows have no column headers.
+
+To import CSV/JSONL files into a temporary DuckDB instead of SQLite, add `-temp-duck-db` (JSONL import needs the
+`duckdb` CLI in `PATH`):
+
+```
+dbcon -temp-duck-db file.jsonl
+```
+
+Completions use the tables and columns of the current schema, and the keywords and functions of the connected DuckDB
+version (`read_csv`, `read_parquet`, ...). Press "Refresh Schema" after `CREATE`/`ATTACH`.
+Tables of attached databases are not completed yet. `DECIMAL` values are shown as numbers (trailing zeros are
+dropped), `HUGEINT`, `UBIGINT` and `BIGINT` as exact strings.
 
 ## Histograms
 

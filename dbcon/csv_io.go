@@ -16,16 +16,21 @@ import (
 	"github.com/bool64/sqluct"
 )
 
-// resolveWorkPath resolves a relative path against the process working directory,
+// resolveWorkPath resolves a relative path against the working directory (the process one if dir is empty),
 // rejecting absolute paths and any attempt to escape it.
-func resolveWorkPath(rel string) (string, error) {
+func resolveWorkPath(dir, rel string) (string, error) {
 	if filepath.IsAbs(rel) {
 		return "", fmt.Errorf("absolute paths are not allowed: %s", rel)
 	}
 
-	wd, err := os.Getwd()
-	if err != nil {
-		return "", err
+	wd := dir
+
+	if wd == "" {
+		var err error
+
+		if wd, err = os.Getwd(); err != nil {
+			return "", err
+		}
 	}
 
 	abs := filepath.Join(wd, rel)
@@ -35,6 +40,17 @@ func resolveWorkPath(rel string) (string, error) {
 	}
 
 	return abs, nil
+}
+
+// workPath validates a directive path with Options.CheckPath and resolves it against Options.WorkDir.
+func (o Options) workPath(rel string) (string, error) {
+	if o.CheckPath != nil {
+		if err := o.CheckPath(rel); err != nil {
+			return "", err
+		}
+	}
+
+	return resolveWorkPath(o.WorkDir, rel)
 }
 
 // csvCell renders a result value as a CSV cell, JSON-encoding non-string values.
@@ -82,7 +98,7 @@ func dialectStyle(d sqluct.Dialect) (squirrel.PlaceholderFormat, func(...string)
 		return squirrel.Dollar, sqluct.QuoteANSI
 	case sqluct.DialectMySQL, sqluct.DialectSQLite3:
 		return squirrel.Question, sqluct.QuoteBackticks
-	default: // duckdb and others.
+	default: // DuckDB and others.
 		return squirrel.Question, sqluct.QuoteANSI
 	}
 }
@@ -306,7 +322,7 @@ func tableColumns(ctx context.Context, db *sql.DB, quotedTable string) ([]string
 // (append=true, header=false or cols=), the import is skipped, so that re-running the same
 // set of queries is safe. Otherwise rows are inserted into the existing table as-is. A glob
 // pattern loads every match into the same table, the first one creating it if needed.
-func tryCSVImport(ctx context.Context, db *sql.DB, dialect sqluct.Dialect, instanceName, statement string) (Result, bool) {
+func tryCSVImport(ctx context.Context, db *sql.DB, dialect sqluct.Dialect, instanceName, statement string, o Options) (Result, bool) {
 	d, ok := parseCSVImport(statement)
 	if !ok {
 		return Result{}, false
@@ -320,7 +336,7 @@ func tryCSVImport(ctx context.Context, db *sql.DB, dialect sqluct.Dialect, insta
 		return result, true
 	}
 
-	pattern, err := resolveWorkPath(d.file)
+	pattern, err := o.workPath(d.file)
 	if err != nil {
 		result.Error = err.Error()
 

@@ -66,6 +66,7 @@ func Main() error { //nolint:funlen,cyclop
 		ver         bool
 		sqlFile     string
 		decode      string
+		tempDuck    bool
 	)
 
 	flag.StringVar(&listen, "listen", DefaultListenAddress, "listen address, port 0 picks a free random port")
@@ -76,6 +77,7 @@ func Main() error { //nolint:funlen,cyclop
 	flag.StringVar(&flatconf, "flatconf", "", "flatjsonl config file for JSONL import")
 	flag.StringVar(&sqlFile, "sql", "", "SQL script file to open in the console and run on start")
 	flag.StringVar(&decode, "decode-form", "", "print SQL statements of an encoded form (value of the form URL parameter, or a full URL) and exit")
+	flag.BoolVar(&tempDuck, "temp-duck-db", false, "import CSV/JSONL files into a temporary DuckDB instead of SQLite (needs duckdb CLI for JSONL)")
 	flag.BoolVar(&ver, "version", false, "show version")
 
 	flag.Parse()
@@ -94,11 +96,12 @@ func Main() error { //nolint:funlen,cyclop
 		println("Usage of dbcon:")
 		println("dbcon [OPTIONS] DB...")
 		println("\tSupported DB drivers:", strings.Join(sql.Drivers(), ", "))
-		println("\tDB can be a path to SQLite/CSV/JSONL file, or a URL with mysql:// or postgres:// scheme. Examples:")
+		println("\tDB can be a path to SQLite/DuckDB/CSV/JSONL file, or a URL with mysql:// or postgres:// scheme. Examples:")
 		println("\t\tpostgres://user:password@localhost/dbname?sslmode=disable")
 		println("\t\tmysql://user:password@localhost/dbname")
 		println("\t\tsqlite:///my.db")
 		println("\t\tmy.sqlite")
+		println("\t\tmy.duckdb (needs duckdb CLI in PATH)")
 		println("\t\tmy2.csv")
 		println("\t\tmy3.jsonl")
 		println("\t\tmy4.log")
@@ -127,6 +130,7 @@ func Main() error { //nolint:funlen,cyclop
 		Auth:        basicAuth,
 		Tables:      tables,
 		SkipBrowser: skipBrowser,
+		TempDuckDB:  tempDuck,
 	})
 }
 
@@ -140,6 +144,7 @@ type Options struct {
 	Auth        string   // Basic auth as user:password.
 	Tables      string   // Comma-separated table names for completion and AI.
 	SkipBrowser bool
+	TempDuckDB  bool // Import CSV/JSONL into a temporary DuckDB instead of SQLite.
 }
 
 // Run serves the console for the given databases, it blocks until the console is exited or ctx is done.
@@ -179,31 +184,53 @@ func Run(ctx context.Context, o Options) error { //nolint:funlen,cyclop,maintidx
 		instances    []dbcon.DBInstance
 		tempInstance *dbcon.DBInstance
 		tempName     string
+		tempCSVs     []string
+		tempDialect  = sqluct.DialectSQLite3
+		tempDriver   = "sqlite"
+		tempExt      = ".sqlite"
 	)
 
-	ensureTempInstance := func() error {
-		if tempInstance != nil {
-			return nil
+	if o.TempDuckDB {
+		tempDialect, tempDriver, tempExt = dbcon.DialectDuckDB, "duckdb", ".duckdb"
+	}
+
+	openTemp := func() error {
+		var (
+			db  *sql.DB
+			err error
+		)
+
+		if o.TempDuckDB {
+			db, err = openDuckDB(tempName)
+		} else {
+			db, err = sql.Open(tempDriver, tempName)
 		}
 
-		tempName = path.Join(os.TempDir(), "dbcon-"+time.Now().Format("2006-01-02-15-04-05")+".sqlite")
-
-		log.Println("using temp db instance:", tempName)
-
-		db, err := sql.Open("sqlite", tempName)
 		if err != nil {
-			return fmt.Errorf("failed to open db: %w", err)
+			return err
 		}
 
-		tempInstance = &dbcon.DBInstance{
-			Name:     "temp",
-			Dialect:  sqluct.DialectSQLite3,
-			Instance: db,
-		}
-
+		tempInstance = &dbcon.DBInstance{Name: "temp", Dialect: tempDialect, Instance: db}
 		instances = append(instances, *tempInstance)
 
 		return nil
+	}
+
+	// DuckDB allows a single process on the file, so it is opened after the DuckDB CLI import is done.
+	ensureTempInstance := func() error {
+		if tempName != "" {
+			return nil
+		}
+
+		tempName = path.Join(os.TempDir(), "dbcon-"+time.Now().Format("2006-01-02-15-04-05")+tempExt)
+
+		log.Println("using temp db instance:", tempName)
+
+		if o.TempDuckDB {
+			return nil
+		}
+
+		return openTemp()
 	}
 
 	for _, dsn := range o.DBs {
@@ -212,10 +239,14 @@ func Run(ctx context.Context, o Options) error { //nolint:funlen,cyclop,maintidx
 				return err
 			}
 
-			table := strings.TrimSuffix(path.Base(dsn), ".csv")
+			if o.TempDuckDB {
+				tempCSVs = append(tempCSVs, dsn)
 
-			if _, err := dbcon.ImportCSV(context.Background(), tempInstance.Instance, sqluct.DialectSQLite3, dsn, table, true, nil, true); err != nil {
-				return fmt.Errorf("failed to import CSV: %w", err)
+				continue
+			}
+
+			if err := importTempCSV(tempInstance, dsn); err != nil {
+				return err
 			}
 
 			continue
@@ -233,7 +264,12 @@ func Run(ctx context.Context, o Options) error { //nolint:funlen,cyclop,maintidx
 			}
 
 			f := flatjsonl.Flags{}
-			f.SQLite = tempName
+			if o.TempDuckDB {
+				f.DuckDB = tempName
+			} else {
+				f.SQLite = tempName
+			}
+
 			f.SQLTable = strings.TrimSuffix(strings.TrimSuffix(path.Base(fn), ".jsonl"), ".log")
 			f.ProgressInterval = 5 * time.Second
 			f.ChildrenLimitObject = 100
@@ -258,7 +294,7 @@ func Run(ctx context.Context, o Options) error { //nolint:funlen,cyclop,maintidx
 				PrepareFlatJSONLConfig(&cfg)
 			}
 
-			if _, err := exec.LookPath("sqlite3"); err == nil {
+			if _, err := exec.LookPath("sqlite3"); err == nil && !o.TempDuckDB {
 				println("importing with sqlite3 CLI")
 
 				f.SQLiteCLI = true
@@ -311,14 +347,14 @@ func Run(ctx context.Context, o Options) error { //nolint:funlen,cyclop,maintidx
 				p = u.Host
 			}
 
-			db, err := sql.Open("duckdb", p)
+			db, err := openDuckDB(p)
 			if err != nil {
-				return fmt.Errorf("failed to open db: %w", err)
+				return err
 			}
 
 			instances = append(instances, dbcon.DBInstance{
 				Name:     filterDsn(dsn),
-				Dialect:  sqluct.DialectUnknown,
+				Dialect:  dbcon.DialectDuckDB,
 				Instance: db,
 			})
 		case "postgres":
@@ -346,6 +382,18 @@ func Run(ctx context.Context, o Options) error { //nolint:funlen,cyclop,maintidx
 				Dialect:  sqluct.DialectMySQL,
 				Instance: db,
 			})
+		}
+	}
+
+	if o.TempDuckDB && tempName != "" {
+		if err := openTemp(); err != nil {
+			return err
+		}
+
+		for _, dsn := range tempCSVs {
+			if err := importTempCSV(tempInstance, dsn); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -724,4 +772,34 @@ func printForm(encoded string) error {
 	fmt.Println(qr.Statement)
 
 	return nil
+}
+
+func importTempCSV(inst *dbcon.DBInstance, file string) error {
+	table := strings.TrimSuffix(path.Base(file), ".csv")
+
+	if inst.Dialect == dbcon.DialectDuckDB { // CLI has no query arguments, so there is no row-wise import.
+		_, err := inst.Instance.ExecContext(context.Background(),
+			"CREATE TABLE "+sqluct.QuoteANSI(table)+" AS SELECT * FROM read_csv_auto("+"'"+strings.ReplaceAll(file, "'", "''")+"', all_varchar=true)") //nolint:unqueryvet // All columns of the file are wanted.
+		if err != nil {
+			return fmt.Errorf("failed to import CSV: %w", err)
+		}
+
+		return nil
+	}
+
+	if _, err := dbcon.ImportCSV(context.Background(), inst.Instance, inst.Dialect, file, table, true, nil, true); err != nil {
+		return fmt.Errorf("failed to import CSV: %w", err)
+	}
+
+	return nil
+}
+
+// openDuckDB uses the duckdb CLI.
+func openDuckDB(file string) (*sql.DB, error) {
+	db, err := dbcon.OpenDuckDBCLI(file)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open duckdb (is duckdb CLI installed?): %w", err)
+	}
+
+	return db, nil
 }

@@ -564,8 +564,8 @@ func (h *histogramCollector) collect(rows *sql.Rows, cols []string, processors m
 	}
 }
 
-func exportHistogram(result *Result, file string) error {
-	path, err := resolveWorkPath(file)
+func exportHistogram(result *Result, file string, o Options) error {
+	path, err := o.workPath(file)
 	if err != nil {
 		return err
 	}

@@ -35,6 +35,11 @@ func Mount(s *web.Service, prefix string, deps Deps, options ...func(*Options)) 
 	s.Get(prefix+"db.html", DBConsole(deps, prefix, options...))
 	s.Post(prefix+"query-db", DBQuery(deps, options...))
 	s.Post(prefix+"prompt", Prompt(deps))
+
+	if o := applyOptions(options); o.SaveReport != nil {
+		s.Post(prefix+"save-report", DBSaveReport(deps, options...))
+	}
+
 	s.Post(prefix+"refresh-schema", RefreshSchema(deps, options...))
 
 	s.Mount(prefix, http.StripPrefix(prefix, staticServer))
@@ -54,4 +59,12 @@ func Handler(prefix string, deps Deps, options ...func(*Options)) http.Handler {
 	Mount(s, prefix, deps, options...)
 
 	return s
+}
+
+func applyOptions(options []func(*Options)) (o Options) {
+	for _, option := range options {
+		option(&o)
+	}
+
+	return o
 }
