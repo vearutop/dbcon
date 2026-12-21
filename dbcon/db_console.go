@@ -49,8 +49,9 @@ type Options struct {
 	// SaveReport enables the "Save as report" button. The console sends the current script, dbcon builds the report
 	// on the server (see BuildReport) and passes it here with the name chosen by the user. The returned link is
 	// shown to the user, it may be relative to the console page. Request context is passed through, so the host
-	// application can identify the user.
-	SaveReport func(ctx context.Context, name string, html []byte) (link string, err error)
+	// application can identify the user. The script is the one the report was built of, hosts can keep it
+	// to open the report in the console again.
+	SaveReport func(ctx context.Context, name, script string, html []byte) (link string, err error)
 
 	// Links are shown in the console header, e.g. to go back to the page of the host application.
 	Links []Link

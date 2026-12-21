@@ -165,7 +165,7 @@ func DBSaveReport(deps Deps, options ...func(*Options)) usecase.Interactor {
 			return status.Wrap(err, status.InvalidArgument)
 		}
 
-		out.Link, err = o.SaveReport(ctx, in.Name, b)
+		out.Link, err = o.SaveReport(ctx, in.Name, in.Statement, b)
 		if err != nil {
 			return status.Wrap(err, status.InvalidArgument)
 		}
