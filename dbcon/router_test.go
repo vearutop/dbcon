@@ -88,15 +88,16 @@ func TestHandler_saveReport(t *testing.T) {
 	var (
 		savedName string
 		savedHTML []byte
+		savedSQL  string
 	)
 
 	h := dbcon.Handler("/", dbcon.DefaultDeps(instances), func(o *dbcon.Options) {
-		o.SaveReport = func(_ context.Context, name string, html []byte) (string, error) {
+		o.SaveReport = func(_ context.Context, name, script string, html []byte) (string, error) {
 			if name == "bad" {
 				return "", errors.New("bad name")
 			}
 
-			savedName, savedHTML = name, html
+			savedName, savedHTML, savedSQL = name, html, script
 
 			return "/reports/" + name + ".html", nil
 		}
@@ -115,6 +116,7 @@ func TestHandler_saveReport(t *testing.T) {
 	require.Equal(t, http.StatusOK, rw.Code, rw.Body.String())
 	assert.JSONEq(t, `{"link":"/reports/r1.html"}`, rw.Body.String())
 	assert.Equal(t, "r1", savedName)
+	assert.Equal(t, "-- Sum\nselect 1+1 as two", savedSQL)
 	assert.Contains(t, string(savedHTML), "<title>r1</title>")
 	assert.Contains(t, string(savedHTML), `"values":[["2"]]`)
 
