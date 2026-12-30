@@ -44,7 +44,7 @@ function renderResult(result, idx) {
     var strip = desc.includes("-- strip")
 
     if (!strip) {
-        res += '<pre>' + result.statement + '</pre>'
+        res += '<pre>' + escapeHTML(result.statement) + '</pre>'
     }
 
     if (result.truncated) {
@@ -52,7 +52,7 @@ function renderResult(result, idx) {
     }
 
     if (result.error) {
-        res += '<p><a class="ai btn btn-info" onclick="return fixStatementAI(' + idx + ')">Fix 🤖</a> <code>' + result.error + '</code></p>';
+        res += '<p><a class="ai btn btn-info" onclick="return fixStatementAI(' + idx + ')">Fix 🤖</a> <code>' + escapeHTML(result.error) + '</code></p>';
 
         $('#query-results').append('<div>' + res + '</div>')
 
@@ -94,8 +94,8 @@ function renderResult(result, idx) {
             plotOpts.x = {...plotOpts.x, type: 'category'}
         }
         res += '<div id="' + containerId + '"></div>' +
-            '<script>Plot.draw(' + JSON.stringify(containerId) + ', ' +
-            JSON.stringify(result) + ', ' + JSON.stringify(plotOpts) + ')<\/script>'
+            '<script>Plot.draw(' + scriptJSON(containerId) + ', ' +
+            scriptJSON(result) + ', ' + scriptJSON(plotOpts) + ')<\/script>'
     } else if (plotOpts && result.histogram) {
         let containerId = 'histogram-' + idx
         plotOpts.kind = 'histogram'
@@ -103,8 +103,8 @@ function renderResult(result, idx) {
         plotOpts.value = {...plotOpts.value, label: result.histogram.value}
         // Keep the closing script tag escaped for portable HTML reports.
         res += '<div id="' + containerId + '"></div>' +
-            '<script>Plot.draw(' + JSON.stringify(containerId) + ', ' +
-            JSON.stringify(result) + ', ' + JSON.stringify(plotOpts) + ')<\/script>'
+            '<script>Plot.draw(' + scriptJSON(containerId) + ', ' +
+            scriptJSON(result) + ', ' + scriptJSON(plotOpts) + ')<\/script>'
     } else if (plotOpts) {
         let containerId = (plotOpts.kind === 'pie' ? 'pie-' : 'plot-') + idx
 
@@ -113,9 +113,9 @@ function renderResult(result, idx) {
         // (see downloadHTMLReport in script_extra.js), and an unescaped closing tag would
         // make the HTML parser end that block early, right here, breaking the whole report.
         res += '<div id="' + containerId + '"></div>' +
-            '<script>Plot.draw(' + JSON.stringify(containerId) + ', ' +
-            JSON.stringify({columns: result.columns, values: result.values}) + ', ' +
-            JSON.stringify(plotOpts) + ')<\/script>'
+            '<script>Plot.draw(' + scriptJSON(containerId) + ', ' +
+            scriptJSON({columns: result.columns, values: result.values}) + ', ' +
+            scriptJSON(plotOpts) + ')<\/script>'
     } else if (!result.columns || !result.columns.length) {
         // Nothing to tabulate (comments only, DDL), keep the separator without an empty table.
         res += '<hr/>'
@@ -152,7 +152,10 @@ function downloadCSV(idx) {
         lines.push(row.map(cell).join(','))
     }
 
-    download_file('result-' + (Number(idx) + 1) + '.csv', lines.join('\n') + '\n', 'text/csv')
+    const name = askFileName('result-' + (Number(idx) + 1), '.csv')
+    if (name) {
+        download_file(name, lines.join('\n') + '\n', 'text/csv')
+    }
 
     return false
 }
@@ -212,6 +215,21 @@ function copyTable(btn, markdown) {
     setTimeout(() => btn.textContent = label, 1500)
 
     return false
+}
+
+/**
+ * Asks for the name of a file to download, adding the extension if it is missing.
+ * @param {String} def name without extension
+ * @param {String} ext extension with the dot
+ * @returns {?String} null if cancelled
+ */
+function askFileName(def, ext) {
+    const name = (prompt('File name:', def + ext) || '').trim()
+    if (!name) {
+        return null
+    }
+
+    return name.toLowerCase().endsWith(ext) ? name : name + ext
 }
 
 function download_file(name, contents, mime_type) {
@@ -330,7 +348,7 @@ function renderTable(result) {
 
     res += '<table class="pure-table result"><thead><tr>';
     for (k in result.columns) {
-        res += '<th>' + result.columns[k] + '</th>'
+        res += '<th>' + escapeHTML(result.columns[k]) + '</th>'
     }
     res += "</tr></thead>\n"
 
@@ -407,7 +425,7 @@ function renderTransposedTable(result, skipSimilar) {
             odd = true
         }
 
-        res += '<td>' + result.columns[k] + '</td>'
+        res += '<td>' + escapeHTML(result.columns[k]) + '</td>'
 
         for (const i in result.values) {
             res += '<td>' + renderValue(result.values[i][k]) + '</td>'
@@ -421,11 +439,25 @@ function renderTransposedTable(result, skipSimilar) {
 }
 
 function renderValue(v) {
-    if (v && typeof v === 'string' && (v.indexOf("\n") !== -1 || v.indexOf("\t") !== -1)) {
-        return '<pre>' + v + '</pre>';
+    if (typeof v !== 'string') {
+        return v;
     }
 
-    return v;
+    if (v.indexOf("\n") !== -1 || v.indexOf("\t") !== -1) {
+        return '<pre>' + escapeHTML(v) + '</pre>';
+    }
+
+    return escapeHTML(v);
+}
+
+// Query data is text, not markup: unescaped, "&times" in a URL reads as "×" and tags would run.
+function escapeHTML(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+// JSON that is safe inside an inline <script>: a "</script>" in the data can not close it.
+function scriptJSON(v) {
+    return JSON.stringify(v).replace(/</g, '\\u003c');
 }
 
 /**
