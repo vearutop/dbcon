@@ -46,6 +46,11 @@ function downloadHTMLReport() {
         return
     }
 
+    const name = askFileName('report', '.html')
+    if (!name) {
+        return
+    }
+
     var res = ""
 
     res += '<!DOCTYPE html>\n' +
@@ -62,7 +67,7 @@ function downloadHTMLReport() {
 
     res += '<style>' + css + '</style>\n'
 
-    var rr = JSON.stringify(results)
+    var rr = scriptJSON(results)
     var rtemp = results
 
     var js = ""
@@ -88,7 +93,7 @@ function downloadHTMLReport() {
         '</script>' +
         '\n' + '</div></body></html>'
 
-    download_file("report.html", res, "text/html")
+    download_file(name, res, "text/html")
 }
 
 var editor
